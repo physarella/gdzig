@@ -1,5 +1,8 @@
 test "call builtin method with void return type" {
     var arr: Array = .init();
+    defer arr.deinit();
+
+    _ = arr.resize(1);
     arr.set(0, .init(bool, true));
 }
 

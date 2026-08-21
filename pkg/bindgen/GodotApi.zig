@@ -223,7 +223,9 @@ pub const Class = struct {
 
 pub const GlobalConstant = struct {
     name: []const u8,
-    value: []const u8,
+    value: i64,
+    is_bitfield: bool,
+    description: ?[]const u8 = null,
 };
 
 pub const GlobalEnum = struct {
