@@ -4,7 +4,7 @@
 ///
 /// **Since Godot 4.1**
 pub inline fn index(self: *PackedColorArray, index_: usize) *Color {
-    return @ptrCast(raw.packedColorArrayOperatorIndex(self.ptr(), @intCast(index_)));
+    return @ptrCast(@alignCast(raw.packedColorArrayOperatorIndex(self.ptr(), @intCast(index_))));
 }
 
 /// Gets a const pointer to a color in a PackedColorArray.
@@ -13,7 +13,7 @@ pub inline fn index(self: *PackedColorArray, index_: usize) *Color {
 ///
 /// **Since Godot 4.1**
 pub inline fn indexConst(self: *const PackedColorArray, index_: usize) *const Color {
-    return @ptrCast(raw.packedColorArrayOperatorIndexConst(self.constPtr(), @intCast(index_)));
+    return @ptrCast(@alignCast(raw.packedColorArrayOperatorIndexConst(self.constPtr(), @intCast(index_))));
 }
 
 // @mixin stop

@@ -99,6 +99,11 @@ pub fn MethodConfig(comptime Class: type) type {
                     if (ReturnType == void) {
                         @call(.auto, method, call_args);
                         return Variant.nil;
+                    } else if (ReturnType == Variant) {
+                        // Already a Variant: pass it through. Wrapping it would ask
+                        // Godot for a NIL-typed conversion constructor, which does
+                        // not exist, and crashes on the null function pointer.
+                        return @call(.auto, method, call_args);
                     } else {
                         const result = @call(.auto, method, call_args);
                         return Variant.init(ReturnType, result);

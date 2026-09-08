@@ -4,7 +4,7 @@
 ///
 /// **Since Godot 4.1**
 pub inline fn index(self: *PackedByteArray, index_: usize) *u8 {
-    return @ptrCast(raw.packedByteArrayOperatorIndex(self.ptr(), @intCast(index_)));
+    return @ptrCast(@alignCast(raw.packedByteArrayOperatorIndex(self.ptr(), @intCast(index_))));
 }
 
 /// Gets a const pointer to a byte in a PackedByteArray.
@@ -13,7 +13,7 @@ pub inline fn index(self: *PackedByteArray, index_: usize) *u8 {
 ///
 /// **Since Godot 4.1**
 pub inline fn indexConst(self: *const PackedByteArray, index_: usize) *const u8 {
-    return @ptrCast(raw.packedByteArrayOperatorIndexConst(self.constPtr(), @intCast(index_)));
+    return @ptrCast(@alignCast(raw.packedByteArrayOperatorIndexConst(self.constPtr(), @intCast(index_))));
 }
 
 // @mixin stop

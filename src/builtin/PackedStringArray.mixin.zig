@@ -4,7 +4,7 @@
 ///
 /// **Since Godot 4.1**
 pub inline fn index(self: *PackedStringArray, index_: usize) *String {
-    return @ptrCast(raw.packedStringArrayOperatorIndex(self.ptr(), @intCast(index_)));
+    return @ptrCast(@alignCast(raw.packedStringArrayOperatorIndex(self.ptr(), @intCast(index_))));
 }
 
 /// Gets a const pointer to a string in a PackedStringArray.
@@ -13,7 +13,7 @@ pub inline fn index(self: *PackedStringArray, index_: usize) *String {
 ///
 /// **Since Godot 4.1**
 pub inline fn indexConst(self: *const PackedStringArray, index_: usize) *const String {
-    return @ptrCast(raw.packedStringArrayOperatorIndexConst(self.constPtr(), @intCast(index_)));
+    return @ptrCast(@alignCast(raw.packedStringArrayOperatorIndexConst(self.constPtr(), @intCast(index_))));
 }
 
 // @mixin stop
