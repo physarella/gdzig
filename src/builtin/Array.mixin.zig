@@ -25,7 +25,7 @@ pub inline fn setTyped(self: *Array, comptime T: type, script: ?*const Variant) 
 ///
 /// **Since Godot 4.1**
 pub inline fn index(self: *Array, index_: usize) *Variant {
-    return @ptrCast(raw.arrayOperatorIndex(self.ptr(), @intCast(index_)));
+    return @ptrCast(@alignCast(raw.arrayOperatorIndex(self.ptr(), @intCast(index_))));
 }
 
 /// Gets a const pointer to a Variant in an Array.
@@ -34,7 +34,7 @@ pub inline fn index(self: *Array, index_: usize) *Variant {
 ///
 /// **Since Godot 4.1**
 pub inline fn indexConst(self: *const Array, index_: usize) *const Variant {
-    return @ptrCast(raw.arrayOperatorIndexConst(self.constPtr(), @intCast(index_)));
+    return @ptrCast(@alignCast(raw.arrayOperatorIndexConst(self.constPtr(), @intCast(index_))));
 }
 
 // @mixin stop

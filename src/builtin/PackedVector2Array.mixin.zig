@@ -4,7 +4,7 @@
 ///
 /// **Since Godot 4.1**
 pub inline fn index(self: *PackedVector2Array, index_: usize) *Vector2 {
-    return @ptrCast(raw.packedVector2ArrayOperatorIndex(self.ptr(), @intCast(index_)));
+    return @ptrCast(@alignCast(raw.packedVector2ArrayOperatorIndex(self.ptr(), @intCast(index_))));
 }
 
 /// Gets a const pointer to a Vector2 in a PackedVector2Array.
@@ -13,7 +13,7 @@ pub inline fn index(self: *PackedVector2Array, index_: usize) *Vector2 {
 ///
 /// **Since Godot 4.1**
 pub inline fn indexConst(self: *const PackedVector2Array, index_: usize) *const Vector2 {
-    return @ptrCast(raw.packedVector2ArrayOperatorIndexConst(self.constPtr(), @intCast(index_)));
+    return @ptrCast(@alignCast(raw.packedVector2ArrayOperatorIndexConst(self.constPtr(), @intCast(index_))));
 }
 
 // @mixin stop

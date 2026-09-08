@@ -473,6 +473,10 @@ fn makeClassCallbacks(comptime T: type) struct {
 }
 
 fn virtualMethodNames(comptime T: type) []const []const u8 {
+    // A class overriding a wide interface blows the default quota: the scan is
+    // decls x callbacks, so ScriptExtension's ~40 virtuals or
+    // ScriptLanguageExtension's ~60 exceed 1000 backwards branches on their own.
+    @setEvalBranchQuota(100_000);
     const callbacks = [_][]const u8{
         "_destroyPropertyList",
         "_get",

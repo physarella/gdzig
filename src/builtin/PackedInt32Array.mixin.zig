@@ -4,7 +4,7 @@
 ///
 /// **Since Godot 4.1**
 pub inline fn index(self: *PackedInt32Array, index_: usize) *i32 {
-    return @ptrCast(raw.packedInt32ArrayOperatorIndex(self.ptr(), @intCast(index_)));
+    return @ptrCast(@alignCast(raw.packedInt32ArrayOperatorIndex(self.ptr(), @intCast(index_))));
 }
 
 /// Gets a const pointer to a 32-bit integer in a PackedInt32Array.
@@ -13,7 +13,7 @@ pub inline fn index(self: *PackedInt32Array, index_: usize) *i32 {
 ///
 /// **Since Godot 4.1**
 pub inline fn indexConst(self: *const PackedInt32Array, index_: usize) *const i32 {
-    return @ptrCast(raw.packedInt32ArrayOperatorIndexConst(self.constPtr(), @intCast(index_)));
+    return @ptrCast(@alignCast(raw.packedInt32ArrayOperatorIndexConst(self.constPtr(), @intCast(index_))));
 }
 
 // @mixin stop
