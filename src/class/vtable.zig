@@ -9,6 +9,10 @@ pub fn VTable(comptime T: type, comptime method_names: anytype) type {
         const CCallVirtual = fn (self: *T, args: [*]const *const anyopaque, ret: *anyopaque) callconv(.c) void;
         const implemented_count = countImplemented();
         const map: std.StaticStringMap(c.GDExtensionClassCallVirtual) = .initComptime(blk: {
+            // casez.comptimeConvert is branch-heavy per name, and this loops it
+            // over every virtual of T and its ancestors. A class rooted at Node
+            // exhausts the default quota — and 100k — inside casez on 0.16.
+            @setEvalBranchQuota(4_000_000);
             var kvs: [implemented_count]struct { []const u8, c.GDExtensionClassCallVirtual } = undefined;
             var idx: usize = 0;
             for (method_names) |method_name| {
