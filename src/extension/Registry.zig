@@ -745,10 +745,8 @@ pub fn Signal(comptime T: type, comptime S: type) type {
             var names: [fields.len]StringName = undefined;
             inline for (fields, 0..) |field, i| {
                 names[i] = .fromComptimeLatin1(field.name);
-                arg_info[i] = .{
-                    .type = Variant.Tag.forType(field.type),
-                    .name = &names[i],
-                };
+                arg_info[i] = .forType(field.type);
+                arg_info[i].name = &names[i];
             }
 
             classdb.registerSignal(&class_name, &signal_name, &arg_info);

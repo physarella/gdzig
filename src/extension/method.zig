@@ -49,18 +49,20 @@ pub fn MethodConfig(comptime Class: type) type {
             var flags = options.flags;
             flags.method_flag_static = receiver_kind == .none;
 
-            const return_value: classdb.PropertyInfo = .{
-                .type = .forType(ReturnType),
-            };
+            const return_value: classdb.PropertyInfo = .forType(ReturnType);
 
             const arg_infos: [arg_count]classdb.PropertyInfo = comptime blk: {
                 var infos: [arg_count]classdb.PropertyInfo = undefined;
                 for (0..arg_count) |i| {
                     const ArgType = Args[i + arg_offset].?;
-                    infos[i] = .{ .type = .forType(ArgType) };
+                    infos[i] = .forType(ArgType);
                 }
                 break :blk infos;
             };
+
+            // Godot declares defaults for the trailing parameters.
+            const defaults = options.default_arguments;
+            const first_default = arg_count - defaults.len;
 
             const arg_metas: [arg_count]classdb.MethodArgumentMetadata = comptime blk: {
                 var metas: [arg_count]classdb.MethodArgumentMetadata = undefined;
@@ -73,38 +75,48 @@ pub fn MethodConfig(comptime Class: type) type {
             const Callbacks = struct {
                 const method = @field(Class, decl_name);
 
+                // Arguments are borrowed and a returned value is handed over, on
+                // both paths. On this one that means releasing what `as` copied
+                // out of the Variants, and the result once `Variant.init` has
+                // copied it; ptrcall borrows and moves by bit-copy instead.
                 fn call(instance: ?*Class, args: []const *const Variant) gdzig.CallError!Variant {
+                    if (args.len > arg_count) return error.TooManyArguments;
+                    if (args.len < first_default) return error.TooFewArguments;
+
                     var call_args: std.meta.ArgsTuple(MethodType) = undefined;
                     if (receiver_kind == .instance) call_args[0] = instance orelse return error.InstanceIsNull;
 
-                    var initialized_arg_count: usize = 0;
+                    var converted: usize = 0;
                     defer inline for (arg_offset..Args.len) |i| {
-                        if (i - arg_offset < initialized_arg_count) {
-                            const ArgType = Args[i].?;
-                            releaseVarValue(ArgType, call_args[i]);
-                        }
+                        if (i - arg_offset < converted) release(Args[i].?, &call_args[i]);
                     };
 
                     inline for (arg_offset..Args.len) |i| {
                         const ArgType = Args[i].?;
-                        if (i - arg_offset < args.len) {
-                            call_args[i] = args[i - arg_offset].as(ArgType) orelse return error.InvalidArgument;
-                            initialized_arg_count += 1;
-                        }
+                        const src: *const Variant = if (i - arg_offset < args.len)
+                            args[i - arg_offset]
+                        else if (comptime i - arg_offset >= first_default)
+                            defaults[i - arg_offset - first_default]
+                        else
+                            unreachable; // count checked above
+                        call_args[i] = if (ArgType == Variant)
+                            src.clone()
+                        else
+                            src.as(ArgType) orelse return error.InvalidArgument;
+                        converted += 1;
                     }
+
                     if (ReturnType == void) {
                         @call(.auto, method, call_args);
                         return Variant.nil;
                     } else if (ReturnType == Variant) {
-                        // Already a Variant: pass it through. Wrapping it would ask
-                        // Godot for a NIL-typed conversion constructor, which does
-                        // not exist, and crashes on the null function pointer.
+                        // Pass through: `Variant.init(Variant, ...)` would ask Godot
+                        // for a NIL conversion constructor, which is null.
                         return @call(.auto, method, call_args);
                     } else {
-                        const result = @call(.auto, method, call_args);
-                        const variant = Variant.init(ReturnType, result);
-                        releaseVarValue(ReturnType, result);
-                        return variant;
+                        var result = @call(.auto, method, call_args);
+                        defer release(ReturnType, &result);
+                        return Variant.init(ReturnType, result);
                     }
                 }
 
@@ -118,9 +130,11 @@ pub fn MethodConfig(comptime Class: type) type {
                     if (ReturnType == void) {
                         @call(.auto, method, call_args);
                     } else {
-                        const result = @call(.auto, method, call_args);
+                        var result = @call(.auto, method, call_args);
                         if (ret) |r| {
                             writePtrReturn(ReturnType, r, result);
+                        } else {
+                            release(ReturnType, &result);
                         }
                     }
                 }
@@ -145,18 +159,20 @@ pub fn MethodConfig(comptime Class: type) type {
         pub fn getter(comptime name: [:0]const u8, comptime field_name: [:0]const u8) Self {
             const FieldType = @FieldType(Class, field_name);
 
-            const return_value: classdb.PropertyInfo = .{ .type = .forType(FieldType) };
+            const return_value: classdb.PropertyInfo = .forType(FieldType);
 
+            // The field stays the instance's, so what goes out is a copy.
             const Callbacks = struct {
                 fn call(instance: ?*Class, _: []const *const Variant) gdzig.CallError!Variant {
                     const receiver = instance orelse return error.InstanceIsNull;
+                    if (FieldType == Variant) return @field(receiver, field_name).clone();
                     return .init(FieldType, @field(receiver, field_name));
                 }
 
                 fn ptrCall(instance: ?*Class, _: ?[*]const *const anyopaque, ret: ?*anyopaque) void {
                     const receiver = instance.?;
                     if (ret) |r| {
-                        writePtrReturn(FieldType, r, @field(receiver, field_name));
+                        writePtrReturn(FieldType, r, duplicate(FieldType, @field(receiver, field_name)));
                     }
                 }
             };
@@ -173,24 +189,33 @@ pub fn MethodConfig(comptime Class: type) type {
         /// Creates a setter method for a class field.
         /// name: the method name Godot sees (e.g., "set_health")
         /// field_name: the Zig field name (e.g., "health")
+        ///
+        /// The field's old value is released, so it must always hold an
+        /// initialized one.
         pub fn setter(comptime name: [:0]const u8, comptime field_name: [:0]const u8) Self {
             const FieldType = @FieldType(Class, field_name);
 
-            const arg_info: [1]classdb.PropertyInfo = .{.{ .type = .forType(FieldType) }};
+            const arg_info: [1]classdb.PropertyInfo = .{.forType(FieldType)};
             const arg_meta: [1]classdb.MethodArgumentMetadata = .{.none};
 
             const Callbacks = struct {
                 fn call(instance: ?*Class, args: []const *const Variant) gdzig.CallError!Variant {
                     const receiver = instance orelse return error.InstanceIsNull;
                     if (args.len < 1) return error.TooFewArguments;
-                    const value = args[0].as(FieldType) orelse return error.InvalidArgument;
+                    const value = if (FieldType == Variant)
+                        args[0].clone()
+                    else
+                        args[0].as(FieldType) orelse return error.InvalidArgument;
+                    release(FieldType, &@field(receiver, field_name));
                     @field(receiver, field_name) = value;
                     return Variant.nil;
                 }
 
+                // The argument is borrowed; storing it without a copy freed it twice.
                 fn ptrCall(instance: ?*Class, args: ?[*]const *const anyopaque, _: ?*anyopaque) void {
                     const receiver = instance.?;
-                    @field(receiver, field_name) = ptrToArg(FieldType, args.?[0]);
+                    release(FieldType, &@field(receiver, field_name));
+                    @field(receiver, field_name) = duplicate(FieldType, ptrToArg(FieldType, args.?[0]));
                 }
             };
 
@@ -263,25 +288,20 @@ fn writePtrReturn(comptime ReturnType: type, p_ret: *anyopaque, value: ReturnTyp
     ptrcall.writeReturn(ReturnType, p_ret, value);
 }
 
-/// Releases varcall-owned builtin temporaries after the callback no longer needs them.
-///
-/// Varcall materializes destructor-backed builtin arguments with `Variant.as`, and boxes
-/// destructor-backed builtin returns with `Variant.init`. Both operations copy the value and leave
-/// this adapter owning a local handle. Releasing that local keeps `Array`, `Dictionary`, `String`,
-/// and other destructor-backed builtins from retaining an extra reference. Plain math builtins and
-/// object pointers own nothing here and are left alone.
-///
-/// Ptrcall arguments are deliberately excluded: ptrcall reads Godot-owned argument slots directly,
-/// so there is no adapter-owned temporary to release.
-///
-/// `Variant` also has `deinit`, but is not a supported method argument or return type today because
-/// `Variant.Tag.forType` rejects it. If passthrough `Variant` values become valid, revisit this
-/// rule first.
-fn releaseVarValue(comptime T: type, value: T) void {
-    if (comptime @typeInfo(T) == .@"struct" and @hasDecl(T, "deinit")) {
-        var owned: T = value;
-        owned.deinit();
-    }
+/// Whether a `T` value owns engine memory: Variant, and the builtins with a
+/// destructor (String, Array, Dictionary, the packed arrays, ...). Each of
+/// those also has `copy`. Class pointers are borrowed and never owned.
+fn isOwned(comptime T: type) bool {
+    return @typeInfo(T) == .@"struct" and @hasDecl(T, "deinit");
+}
+
+fn release(comptime T: type, value: *T) void {
+    if (comptime isOwned(T)) value.deinit();
+}
+
+fn duplicate(comptime T: type, value: T) T {
+    if (comptime T == Variant) return value.clone();
+    return if (comptime isOwned(T)) T.copy(value) else value;
 }
 
 const std = @import("std");

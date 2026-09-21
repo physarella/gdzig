@@ -607,8 +607,8 @@ pub const Variant = extern struct {
                 Vector4 => .vector4,
                 Vector4i => .vector4i,
                 void => .nil,
-                // A Variant-typed value is spelled NIL in Godot's PropertyInfo;
-                // that is how "any Variant" is expressed for returns and args.
+                // "Any Variant" is NIL plus PROPERTY_USAGE_NIL_IS_VARIANT; NIL
+                // alone means void. `ClassDb.PropertyInfo.forType` sets both.
                 Variant => .nil,
                 inline else => blk: {
                     if (has_packed_vector4_array and T == PackedVector4Array) {
