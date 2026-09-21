@@ -18,7 +18,7 @@ pub inline fn setTyped(
     const key_class_name: StringName = .fromType(K);
     const value_class_name: StringName = .fromType(V);
 
-    raw.dictionarySetTyped(
+    raw.dictionarySetTyped.?(
         self.ptr(),
         @intFromEnum(key_tag),
         if (key_tag == .object) key_class_name.constPtr() else null,
