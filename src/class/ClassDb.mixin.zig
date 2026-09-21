@@ -915,6 +915,15 @@ pub const PropertyInfo = extern struct {
     hint: PropertyHint = .property_hint_none,
     hint_string: *const String = &String.empty,
     usage: PropertyUsageFlags = .property_usage_default,
+
+    /// The PropertyInfo for a value of type `T`. A `Variant` is NIL plus
+    /// `property_usage_nil_is_variant`: NIL alone means "no value", so a method
+    /// returning Variant would read as void to typed GDScript.
+    pub fn forType(comptime T: type) PropertyInfo {
+        var info: PropertyInfo = .{ .type = .forType(T) };
+        if (T == Variant) info.usage.property_usage_nil_is_variant = true;
+        return info;
+    }
 };
 
 //

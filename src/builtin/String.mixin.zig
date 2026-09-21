@@ -26,6 +26,8 @@ pub inline fn fromUtf8(cstr: []const u8) !String {
     if (raw.stringNewWithUtf8CharsAndLen2) |func| {
         const err = func(result.ptr(), @ptrCast(cstr.ptr), @intCast(cstr.len));
         if (err != 0) {
+            // Godot built the string before reporting the error.
+            result.deinit();
             return error.Full;
         }
     } else {
@@ -94,6 +96,8 @@ pub inline fn fromUtf16(utf16: []const u16, default_little_endian: bool) !String
     if (raw.stringNewWithUtf16CharsAndLen2) |func| {
         const err = func(result.ptr(), @ptrCast(utf16.ptr), utf16.len, @intFromBool(default_little_endian));
         if (err != 0) {
+            // Godot built the string before reporting the error.
+            result.deinit();
             return error.Full;
         }
     } else {
@@ -165,11 +169,7 @@ pub inline fn fromNullTerminatedWideChars(wc: [:0]const c_int) String {
 ///
 /// **Since Godot 4.1**
 pub inline fn toLatin1Buf(self: *const String, buffer: []u8) []u8 {
-    // These functions all return the number of characters and not byte
-    @memset(buffer, 0);
-    _ = raw.stringToLatin1Chars(self.constPtr(), @ptrCast(buffer.ptr), @intCast(buffer.len));
-    const len = std.mem.indexOfSentinel(u8, 0, @ptrCast(buffer.ptr));
-    return buffer[0..len];
+    return written(u8, buffer, raw.stringToLatin1Chars(self.constPtr(), @ptrCast(buffer.ptr), @intCast(buffer.len)));
 }
 
 /// Converts this String to a UTF-8 encoded C string.
@@ -180,11 +180,7 @@ pub inline fn toLatin1Buf(self: *const String, buffer: []u8) []u8 {
 ///
 /// **Since Godot 4.1**
 pub inline fn toUtf8Buf(self: *const String, buffer: []u8) []u8 {
-    // These functions all return the number of characters and not bytes
-    @memset(buffer, 0);
-    _ = raw.stringToUtf8Chars(self.constPtr(), @ptrCast(buffer.ptr), @intCast(buffer.len));
-    const len = std.mem.indexOfSentinel(u8, 0, @ptrCast(buffer.ptr));
-    return buffer[0..len];
+    return written(u8, buffer, raw.stringToUtf8Chars(self.constPtr(), @ptrCast(buffer.ptr), @intCast(buffer.len)));
 }
 
 /// Converts this String to a UTF-16 encoded C string.
@@ -195,11 +191,7 @@ pub inline fn toUtf8Buf(self: *const String, buffer: []u8) []u8 {
 ///
 /// **Since Godot 4.1**
 pub inline fn toUtf16Buf(self: *const String, buffer: []u16) []u16 {
-    // These functions all return the number of characters and not bytes
-    @memset(buffer, 0);
-    _ = raw.stringToUtf16Chars(self.constPtr(), @ptrCast(buffer.ptr), @intCast(buffer.len));
-    const len = std.mem.indexOfSentinel(u16, 0, @ptrCast(buffer.ptr));
-    return buffer[0..len];
+    return written(u16, buffer, raw.stringToUtf16Chars(self.constPtr(), @ptrCast(buffer.ptr), @intCast(buffer.len)));
 }
 
 /// Converts this String to a UTF-32 encoded C string.
@@ -210,8 +202,7 @@ pub inline fn toUtf16Buf(self: *const String, buffer: []u16) []u16 {
 ///
 /// **Since Godot 4.1**
 pub inline fn toUtf32Buf(self: *const String, buffer: []u32) []u32 {
-    const len = raw.stringToUtf32Chars(self.constPtr(), @ptrCast(buffer.ptr), @intCast(buffer.len));
-    return buffer[0..len];
+    return written(u32, buffer, raw.stringToUtf32Chars(self.constPtr(), @ptrCast(buffer.ptr), @intCast(buffer.len)));
 }
 
 /// Converts this String to a wide C string.
@@ -222,11 +213,15 @@ pub inline fn toUtf32Buf(self: *const String, buffer: []u32) []u32 {
 ///
 /// **Since Godot 4.1**
 pub inline fn toWideChars(self: *const String, buffer: []c_int) []c_int {
-    // These functions all return the number of characters and not bytes
-    @memset(buffer, 0);
-    _ = raw.stringToWideChars(self.constPtr(), @ptrCast(buffer.ptr), @intCast(buffer.len));
-    const len = std.mem.indexOfSentinel(c_int, 0, @ptrCast(buffer.ptr));
-    return buffer[0..len];
+    return written(c_int, buffer, raw.stringToWideChars(self.constPtr(), @ptrCast(buffer.ptr), @intCast(buffer.len)));
+}
+
+/// The part of `buffer` a `string_to_*_chars` call filled. Godot returns the
+/// string's whole length in the encoding's units and writes at most
+/// `buffer.len` of them. Scanning for a zero instead read past a full buffer,
+/// and stopped early at an embedded NUL.
+fn written(comptime T: type, buffer: []T, full_len: i64) []T {
+    return buffer[0..@min(@as(usize, @intCast(full_len)), buffer.len)];
 }
 
 /// Appends a UTF-32 character to this String.
