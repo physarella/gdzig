@@ -42,6 +42,19 @@ pub const Variant = extern struct {
 
         const variantFromType = getVariantFromTypeConstructor(tag);
         var result: Variant = undefined;
+        // Godot reads an INT as int64_t and a FLOAT as double. A narrower value
+        // (an i32-backed enum such as Error, an f32) is widened first; passing
+        // its own address made Godot read past it.
+        if (comptime tag == .int) {
+            var wide = toInt64(T, value);
+            variantFromType(@ptrCast(&result), @ptrCast(&wide));
+            return result;
+        }
+        if (comptime tag == .float) {
+            var wide: f64 = value;
+            variantFromType(@ptrCast(&result), @ptrCast(&wide));
+            return result;
+        }
         switch (@typeInfo(T)) {
             .pointer => variantFromType(@ptrCast(&result), @ptrCast(@constCast(value))),
             else => {
@@ -143,6 +156,18 @@ pub const Variant = extern struct {
 
         const variantToType = getVariantToTypeConstructor(tag);
 
+        // Godot writes an INT as int64_t and a FLOAT as double: into a slot that
+        // wide, then narrowed, or it writes past a narrower result.
+        if (comptime tag == .int) {
+            var wide: i64 = undefined;
+            variantToType(@ptrCast(&wide), @ptrCast(@constCast(&self)));
+            return fromInt64(T, wide);
+        }
+        if (comptime tag == .float) {
+            var wide: f64 = undefined;
+            variantToType(@ptrCast(&wide), @ptrCast(@constCast(&self)));
+            return @floatCast(wide);
+        }
         if (tag != .object) {
             var result: T = undefined;
             variantToType(@ptrCast(&result), @ptrCast(@constCast(&self)));
@@ -881,3 +906,26 @@ const RefCounted = gdzig.class.RefCounted;
 const class = gdzig.class;
 
 const precision = @import("build_options").precision;
+
+/// An integer-like value (int, enum, packed flags) as Godot's int64. A u64 keeps
+/// its bits, as it does in Godot.
+fn toInt64(comptime T: type, value: T) i64 {
+    return switch (@typeInfo(T)) {
+        .comptime_int => value,
+        .int => |info| if (info.bits == 64) @bitCast(value) else value,
+        .@"enum" => |info| toInt64(info.tag_type, @intFromEnum(value)),
+        .@"struct" => |info| toInt64(info.backing_integer.?, @bitCast(value)),
+        else => @compileError("not an integer type: " ++ @typeName(T)),
+    };
+}
+
+/// Godot's int64 as an integer-like T, truncated the way Godot's own C++
+/// narrowing does.
+fn fromInt64(comptime T: type, wide: i64) T {
+    return switch (@typeInfo(T)) {
+        .int => |info| if (info.bits == 64) @bitCast(wide) else @truncate(wide),
+        .@"enum" => |info| @enumFromInt(fromInt64(info.tag_type, wide)),
+        .@"struct" => |info| @bitCast(fromInt64(info.backing_integer.?, wide)),
+        else => @compileError("not an integer type: " ++ @typeName(T)),
+    };
+}
