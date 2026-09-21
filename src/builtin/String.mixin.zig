@@ -281,7 +281,7 @@ pub inline fn appendNullTerminatedWide(self: *String, wcstr: [*:0]const c_int) v
 ///
 /// **Since Godot 4.2**
 pub inline fn resize(self: *String, new_size: usize) void {
-    raw.stringResize(self.ptr(), @intCast(new_size));
+    raw.stringResize.?(self.ptr(), @intCast(new_size));
 }
 
 /// Gets a pointer to the UTF-32 character at the given index from this String.

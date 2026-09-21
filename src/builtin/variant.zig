@@ -469,7 +469,7 @@ pub const Variant = extern struct {
 
     /// Gets the object instance ID from this Variant (if it contains an Object).
     pub fn getObjectInstanceId(self: Variant) ObjectId {
-        return @fromBackingInt(@intCast(raw.variantGetObjectInstanceId(@ptrCast(&self))));
+        return @fromBackingInt(@intCast(raw.variantGetObjectInstanceId.?(@ptrCast(&self))));
     }
 
     /// Converts this Variant to a boolean.
